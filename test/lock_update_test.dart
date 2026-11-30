@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:my_notes/data/database.dart';
 import 'package:my_notes/state/settings_store.dart';
 import 'package:my_notes/ui/app_lock.dart';
+import 'package:my_notes/ui/update_ui.dart';
 import 'package:my_notes/update/update_service.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -70,6 +71,26 @@ void main() {
       expect(broken.state, UpdateState.error);
       await broken.check(silent: true);
       expect(broken.state, UpdateState.idle);
+    });
+
+    testWidgets('按「檢查更新」一定會跳出對話框，失敗時顯示原因', (tester) async {
+      Future<void> tap(UpdateService u) async {
+        await tester.pumpWidget(ChangeNotifierProvider.value(
+          value: u,
+          child: const MaterialApp(home: Scaffold(body: UpdateTile())),
+        ));
+        await tester.tap(find.text('檢查更新'));
+        await tester.pumpAndSettle();
+      }
+
+      await tap(service(() => http.Response('', 403), 1));
+      expect(find.text('無法檢查更新'), findsOneWidget);
+      expect(find.textContaining('限制查詢次數'), findsWidgets);
+      await tester.tap(find.text('好'));
+      await tester.pumpAndSettle();
+
+      await tap(service(() => http.Response('', 404), 1));
+      expect(find.text('已經是最新版本'), findsWidgets);
     });
   });
 

@@ -20,7 +20,11 @@ class _UpdateDialog extends StatelessWidget {
     final rel = u.available;
     final busy = u.state == UpdateState.downloading || u.state == UpdateState.installing;
     return AlertDialog(
-      title: Text(rel == null ? '已經是最新版本' : '有新版本 ${rel.version}'),
+      title: Text(rel != null
+          ? '有新版本 ${rel.version}'
+          : u.state == UpdateState.error
+              ? '無法檢查更新'
+              : '已經是最新版本'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,7 +91,8 @@ class UpdateTile extends StatelessWidget {
             ? null
             : () async {
                 await u.check();
-                if (context.mounted && u.state != UpdateState.error) await showUpdateDialog(context);
+                // 不管結果如何都跳出對話框，失敗時也會顯示原因。
+                if (context.mounted) await showUpdateDialog(context);
               },
         child: const Text('檢查更新'),
       ),

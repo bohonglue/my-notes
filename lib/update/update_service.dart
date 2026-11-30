@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -49,16 +50,21 @@ class UpdateService extends ChangeNotifier {
 
   /// 檢查有沒有新版。[silent] 時發生錯誤不改變狀態（開 app 時的自動檢查用）。
   Future<AppRelease?> check({bool silent = false}) async {
-    if (currentBuild == null) await loadCurrent();
     state = UpdateState.checking;
     error = null;
     notifyListeners();
     try {
-      final r = await _http.get(Uri.parse(releasesApi), headers: {'Accept': 'application/vnd.github+json'});
+      if (currentBuild == null) await loadCurrent();
+      final r = await _http
+          .get(Uri.parse(releasesApi), headers: {'Accept': 'application/vnd.github+json'})
+          .timeout(const Duration(seconds: 20));
       if (r.statusCode == 404) {
         state = UpdateState.upToDate;
         available = null;
         return null;
+      }
+      if (r.statusCode == 403 || r.statusCode == 429) {
+        throw const HttpException('GitHub 暫時限制查詢次數，請過一陣子再試');
       }
       if (r.statusCode != 200) throw HttpException('GitHub 回應 ${r.statusCode}');
       final rel = parseRelease(jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>, platformAssetSuffix);
@@ -74,7 +80,12 @@ class UpdateService extends ChangeNotifier {
       if (silent) {
         state = UpdateState.idle;
       } else {
-        error = e is SocketException ? '沒有網路連線' : '$e';
+        error = switch (e) {
+          SocketException() => '沒有網路連線',
+          TimeoutException() => '連線逾時，請確認網路後再試',
+          HttpException(:final message) => message,
+          _ => '$e',
+        };
         state = UpdateState.error;
       }
       return null;
