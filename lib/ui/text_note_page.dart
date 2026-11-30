@@ -78,10 +78,17 @@ class _TextNotePageState extends State<TextNotePage> {
         backgroundColor: bg,
         appBar: AppBar(
           backgroundColor: bg,
-          actions: noteEditorActions(context, note, () {
-            setState(() {});
-            _save();
-          }),
+          actions: [
+            // 在這則筆記裡搜尋文字（上一個 / 下一個、會標出符合的位置）。
+            QuillToolbarSearchButton(
+              controller: _quill,
+              options: const QuillToolbarSearchButtonOptions(tooltip: '在筆記中搜尋'),
+            ),
+            ...noteEditorActions(context, note, () {
+              setState(() {});
+              _save();
+            }),
+          ],
         ),
         body: Column(
           children: [

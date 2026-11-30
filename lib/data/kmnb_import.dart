@@ -18,6 +18,9 @@ class ImportResult {
   int skippedLocked = 0;
   int skippedUnchanged = 0;
 
+  /// 之前匯入過、這次重新轉換後內容有更新的筆記數。
+  int fixed = 0;
+
   int get total => notes + checklists + handwriting;
 
   @override
@@ -81,12 +84,29 @@ Future<ImportResult> importKmnb(DatabaseFactory factory, String path, NotesDatab
     }
 
     Future<void> save(Note n, ImportResult r, void Function() count) async {
-      if (await target.upsertNoteIfNewer(n)) {
-        count();
-        if (n.isTrashed) r.trashed++;
-      } else {
-        r.skippedUnchanged++;
+      final existing = await target.getNote(n.id);
+      if (existing == null) {
+        if (await target.upsertNoteIfNewer(n)) {
+          count();
+          if (n.isTrashed) r.trashed++;
+        } else {
+          r.skippedUnchanged++; // 匯入後被永久刪除過
+        }
+        return;
       }
+      // 已經匯入過。修改時間跟備份裡一樣，代表匯入後沒有改過：如果這次轉出來的內容不同
+      // （例如修正了轉換方式），就更新它。修改時間只加 1 毫秒，讓另一台裝置同步時
+      // 也會收到修正，但排序不會跑掉。匯入後改過的筆記一律不動。
+      if (existing.updatedAt.isAfter(n.updatedAt) ||
+          (existing.content == n.content && existing.title == n.title)) {
+        r.skippedUnchanged++;
+        return;
+      }
+      n
+        ..trashedAt = existing.trashedAt
+        ..updatedAt = n.updatedAt.add(const Duration(milliseconds: 1));
+      await target.upsertNote(n);
+      r.fixed++;
     }
 
     // ---- 文字筆記與圖片 ----

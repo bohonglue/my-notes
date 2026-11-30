@@ -49,9 +49,21 @@ void main() {
         {'insert': '刪', 'attributes': {'strike': true}},
         {'insert': '\n'},
         {'insert': '亮', 'attributes': {'background': '#f3ff00'}},
-        {'insert': '\n二\n'},
+        {'insert': '\n\n二\n'},
       ]);
-      expect(deltaPlainText(ops), '找粗底刪\n亮\n二');
+      // 兩個 <p> 之間在原 app 是空一行
+      expect(deltaPlainText(ops), '找粗底刪\n亮\n\n二');
+    });
+
+    test('空行：段落之間空一行，多個空行用 <br> 表示，結尾多餘的換行拿掉', () {
+      String text(String html) =>
+          htmlToDelta(html).map((o) => o['insert'] as String).join();
+      expect(text('<p dir="ltr">一<br>\n二</p>\n<p dir="ltr">三</p>\n<p dir="ltr">四</p>'),
+          '一\n二\n\n三\n\n四\n');
+      // 段落結尾的 <br> + 新段落 = 中間空兩行
+      expect(text('<p>一<br>\n</p>\n<p>二</p>'), '一\n\n\n二\n');
+      expect(text('<p>一<br><br></p>'), '一\n');
+      expect(text(''), '\n');
     });
 
     test('圖片轉成 attachment 來源，找不到的圖片略過', () {
@@ -155,6 +167,31 @@ void main() {
       await store.load();
       expect(store.noteById('kmnb-checklist-1')!.title, '我改過');
       expect(store.countIn(const AllNotesView()), 3);
+    });
+
+    test('重新匯入會修正沒改過的筆記（修改時間只加 1 毫秒），改過的不動', () async {
+      await importKmnb(factory, kmnbPath, db);
+      final store = NotesStore(db);
+      await store.load();
+      // 模擬舊版轉換的結果：內容不同、修改時間跟備份一樣
+      final old = store.noteById('kmnb-note--5')!;
+      final originalTime = old.updatedAt;
+      old.content = '[{"insert":"舊格式\\n"}]';
+      await store.save(old, touch: false);
+      // 另一則被使用者改過
+      final edited = store.noteById('kmnb-note-6')!..title = '我改過';
+      await store.save(edited);
+
+      final r = await importKmnb(factory, kmnbPath, db);
+      expect(r.fixed, 1);
+      await store.load();
+      final fixed = store.noteById('kmnb-note--5')!;
+      expect(fixed.content, contains('attachment:kmnb-img-9'));
+      expect(fixed.updatedAt, originalTime.add(const Duration(milliseconds: 1)));
+      expect(store.noteById('kmnb-note-6')!.title, '我改過');
+
+      // 再匯入一次就不會再動
+      expect((await importKmnb(factory, kmnbPath, db)).fixed, 0);
     });
 
     test('不是 Keep My Notes 備份就報錯', () async {

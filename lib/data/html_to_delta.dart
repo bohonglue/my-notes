@@ -22,6 +22,7 @@ List<Map<String, dynamic>> htmlToDelta(String source, {String? Function(String i
   }
 
   void newline() => insert('\n', const {});
+  var paragraphs = 0;
 
   void walk(dom.Node node, Map<String, dynamic> attrs) {
     if (node is dom.Text) {
@@ -37,6 +38,12 @@ List<Map<String, dynamic>> htmlToDelta(String source, {String? Function(String i
     }
     final tag = node.localName;
     final a = Map<String, dynamic>.of(attrs);
+    if (tag == 'p') {
+      // Android 的 Html.toHtml：文字裡的一個換行是 <br>，兩個換行（也就是中間空一行）
+      // 才會分成新的 <p>。所以段落之間要還原成「換行＋空行」。
+      if (paragraphs > 0) insert('\n\n', const {});
+      paragraphs++;
+    }
     switch (tag) {
       case 'br':
         newline();
@@ -68,9 +75,7 @@ List<Map<String, dynamic>> htmlToDelta(String source, {String? Function(String i
     for (final c in node.nodes) {
       walk(c, a);
     }
-    if (tag == 'p' || tag == 'div' || tag == 'li') {
-      // 段落結尾：若最後一個字元已經是 <br> 產生的換行，就不再多加一行，
-      // 跟原 app 顯示的行數一致。
+    if (tag == 'div' || tag == 'li') {
       final last = ops.isEmpty ? null : ops.last['insert'];
       if (!(last is String && last.endsWith('\n'))) newline();
     }
@@ -79,14 +84,17 @@ List<Map<String, dynamic>> htmlToDelta(String source, {String? Function(String i
   final doc = html.parseFragment(source);
   walk(doc, const {});
 
-  // Quill 文件一定要以換行結尾。
-  final last = ops.isEmpty ? null : ops.last['insert'];
-  if (!(last is String && last.endsWith('\n'))) newline();
-  // 拿掉結尾多餘的空行（保留最後一個換行）。
-  while (ops.length > 1 && ops.last['insert'] == '\n' && ops[ops.length - 2]['insert'] is String &&
-      (ops[ops.length - 2]['insert'] as String).endsWith('\n')) {
-    ops.removeLast();
+  // 拿掉結尾多餘的換行，再補上 Quill 文件規定的最後一個換行。
+  while (ops.isNotEmpty && ops.last['insert'] is String) {
+    final t = (ops.last['insert'] as String).replaceFirst(RegExp(r'\n+$'), '');
+    if (t.isEmpty) {
+      ops.removeLast();
+    } else {
+      ops.last['insert'] = t;
+      break;
+    }
   }
+  newline();
   return ops;
 }
 

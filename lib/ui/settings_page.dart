@@ -69,6 +69,7 @@ class SettingsPage extends StatelessWidget {
               if (r == null) return null;
               await store.load();
               final extra = [
+                if (r.fixed > 0) '${r.fixed} 則之前匯入過的筆記已更新為修正後的格式',
                 if (r.skippedUnchanged > 0) '${r.skippedUnchanged} 則已經匯入過、沒有變更，略過',
                 if (r.skippedLocked > 0) '${r.skippedLocked} 則在原 app 上了鎖，無法匯入，請先在原 app 解鎖再備份',
               ];

@@ -85,6 +85,11 @@ class NotesDatabase {
   Future<void> upsertNote(Note n) =>
       _db.insert('notes', n.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
 
+  Future<Note?> getNote(String id) async {
+    final rows = await _db.query('notes', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : Note.fromRow(rows.first);
+  }
+
   /// 只有比現有版本新（或還不存在）才寫入。回傳是否有寫入。
   Future<bool> upsertNoteIfNewer(Note n) async {
     final rows = await _db.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [n.id]);
