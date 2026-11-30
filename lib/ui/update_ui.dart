@@ -41,7 +41,9 @@ class _UpdateDialog extends StatelessWidget {
             const SizedBox(height: 16),
             LinearProgressIndicator(value: u.progress > 0 ? u.progress : null),
             const SizedBox(height: 4),
-            Text('下載中 ${(u.progress * 100).round()}%'),
+            Text(u.total > 0
+                ? '下載中 ${_mb(u.downloaded)} / ${_mb(u.total)} MB（${(u.progress * 100).round()}%）'
+                : '下載中 ${_mb(u.downloaded)} MB'),
           ],
           if (u.state == UpdateState.installing) ...[
             const SizedBox(height: 16),
@@ -67,6 +69,8 @@ class _UpdateDialog extends StatelessWidget {
     );
   }
 }
+
+String _mb(int bytes) => (bytes / 1048576).toStringAsFixed(1);
 
 /// 設定頁「關於」區塊：目前版本、檢查更新。
 class UpdateTile extends StatelessWidget {
