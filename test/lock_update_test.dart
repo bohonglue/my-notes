@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +73,21 @@ void main() {
       expect(broken.state, UpdateState.error);
       await broken.check(silent: true);
       expect(broken.state, UpdateState.idle);
+    });
+
+    test('下載卡住時會逾時失敗，不會一直等下去', () async {
+      final u = UpdateService(
+        stallTimeout: const Duration(milliseconds: 200),
+        client: MockClient.streaming((req, _) async {
+          final c = StreamController<List<int>>();
+          c.add([1, 2, 3]); // 送一點資料後就不動了
+          return http.StreamedResponse(c.stream, 200, contentLength: 1000);
+        }),
+      );
+      final file = File('${Directory.systemTemp.createTempSync().path}/u.apk');
+      await expectLater(u.download(Uri.parse('https://x/a.apk'), file), throwsA(isA<TimeoutException>()));
+      expect(u.downloaded, 3);
+      expect(u.total, 1000);
     });
 
     testWidgets('按「檢查更新」一定會跳出對話框，失敗時顯示原因', (tester) async {

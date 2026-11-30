@@ -27,7 +27,11 @@ enum UpdateState { idle, checking, upToDate, available, downloading, installing,
 /// 新版本由 GitHub Actions 發佈到公開的 my-notes-releases（只有安裝檔）。
 /// 版本號是 `1.0.<build>`，build 每次打包加一，用它來比較新舊。
 class UpdateService extends ChangeNotifier {
-  UpdateService({http.Client? client, this.releasesApi = defaultApi}) : _http = client ?? http.Client();
+  UpdateService({http.Client? client, this.releasesApi = defaultApi, this.stallTimeout = const Duration(seconds: 30)})
+    : _http = client ?? http.Client();
+
+  /// 下載時多久沒收到資料就當作卡住。
+  final Duration stallTimeout;
 
   static const defaultApi = 'https://api.github.com/repos/bohonglue/my-notes-releases/releases/latest';
 
@@ -134,7 +138,7 @@ class UpdateService extends ChangeNotifier {
     try {
       final dir = await getTemporaryDirectory();
       final file = File(p.join(dir.path, 'update$platformAssetSuffix'));
-      await _download(rel.assetUrl, file);
+      await download(rel.assetUrl, file);
       state = UpdateState.installing;
       notifyListeners();
       if (Platform.isWindows) {
@@ -142,38 +146,45 @@ class UpdateService extends ChangeNotifier {
       } else {
         final res = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
         if (res.type != ResultType.done) {
-          throw Exception(res.type == ResultType.permissionDenied
-              ? '請允許「我的筆記」安裝應用程式後再試一次'
-              : res.message);
+          throw Exception(res.type == ResultType.permissionDenied ? '請允許「我的筆記」安裝應用程式後再試一次' : res.message);
         }
         state = UpdateState.available;
       }
     } catch (e) {
-      error = '更新失敗：$e';
+      error = '更新失敗：${e is TimeoutException ? (e.message ?? '連線逾時') : e}';
       state = UpdateState.error;
     } finally {
       notifyListeners();
     }
   }
 
-  Future<void> _download(Uri url, File file) async {
-    final resp = await _http.send(http.Request('GET', url));
+  @visibleForTesting
+  Future<void> download(Uri url, File file) async {
+    final resp = await _http.send(http.Request('GET', url)).timeout(stallTimeout);
     if (resp.statusCode != 200) throw HttpException('下載失敗（${resp.statusCode}）');
     total = resp.contentLength ?? 0;
-    final sink = file.openWrite();
+    final out = file.openWrite();
     var lastNotify = DateTime(0);
-    await for (final chunk in resp.stream) {
-      sink.add(chunk);
-      downloaded += chunk.length;
-      if (total > 0) progress = downloaded / total;
-      // 畫面每 0.2 秒更新一次就夠了，不用每個封包都重畫。
-      final now = DateTime.now();
-      if (now.difference(lastNotify).inMilliseconds >= 200) {
-        lastNotify = now;
-        notifyListeners();
+    // 一段時間都沒收到資料就當作卡住，顯示錯誤讓使用者重試。
+    final stream = resp.stream.timeout(
+      stallTimeout,
+      onTimeout: (s) => s.addError(TimeoutException('下載卡住了，請確認網路後再試一次')),
+    );
+    try {
+      await for (final chunk in stream) {
+        out.add(chunk);
+        downloaded += chunk.length;
+        if (total > 0) progress = downloaded / total;
+        // 畫面每 0.2 秒更新一次就夠了，不用每個封包都重畫。
+        final now = DateTime.now();
+        if (now.difference(lastNotify).inMilliseconds >= 200) {
+          lastNotify = now;
+          notifyListeners();
+        }
       }
+    } finally {
+      await out.close();
     }
-    await sink.close();
   }
 
   /// Windows：把新版解壓到暫存資料夾，寫一個批次檔：等這個程式結束、
@@ -185,17 +196,19 @@ class UpdateService extends ChangeNotifier {
     if (await staging.exists()) await staging.delete(recursive: true);
     await extractFileToDisk(zip.path, staging.path);
     final script = File(p.join(p.dirname(zip.path), 'update.bat'));
-    await script.writeAsString([
-      '@echo off',
-      'chcp 65001 >nul',
-      'timeout /t 2 /nobreak >nul',
-      ':wait',
-      'tasklist /fi "PID eq $pid" | find "$pid" >nul && (timeout /t 1 /nobreak >nul & goto wait)',
-      'robocopy "${staging.path}" "$appDir" /E /NFL /NDL /NJH /NJS >nul',
-      'start "" "$exe"',
-      'rmdir /s /q "${staging.path}"',
-      'del "%~f0"',
-    ].join('\r\n'));
+    await script.writeAsString(
+      [
+        '@echo off',
+        'chcp 65001 >nul',
+        'timeout /t 2 /nobreak >nul',
+        ':wait',
+        'tasklist /fi "PID eq $pid" | find "$pid" >nul && (timeout /t 1 /nobreak >nul & goto wait)',
+        'robocopy "${staging.path}" "$appDir" /E /NFL /NDL /NJH /NJS >nul',
+        'start "" "$exe"',
+        'rmdir /s /q "${staging.path}"',
+        'del "%~f0"',
+      ].join('\r\n'),
+    );
     await Process.start('cmd', ['/c', script.path], mode: ProcessStartMode.detached);
     exit(0);
   }
