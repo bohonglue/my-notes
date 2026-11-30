@@ -46,10 +46,12 @@ jobs:
           echo "密碼長度：${#ANDROID_KEYSTORE_PASSWORD}（正確應為 24）"
           keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" 2>&1 | grep -E "mynotes|error|incorrect" || true
           rm -f "$RUNNER_TEMP/k.jks"
-      - run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
+      # 只打包 64 位元 ARM（現在的手機都是），檔案小一半以上，更新下載比較快。
+      - run: flutter build apk --release --target-platform android-arm64 --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - run: echo "APK 大小：$(( $(stat -c %s build/app/outputs/flutter-apk/app-release.apk) / 1048576 )) MB"
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk

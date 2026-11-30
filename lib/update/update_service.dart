@@ -37,6 +37,10 @@ class UpdateService extends ChangeNotifier {
   UpdateState state = UpdateState.idle;
   AppRelease? available;
   double progress = 0;
+
+  /// 已下載與總共的位元組數（總數未知時為 0）。
+  int downloaded = 0;
+  int total = 0;
   String? error;
   int? currentBuild;
   String? currentVersion;
@@ -123,6 +127,8 @@ class UpdateService extends ChangeNotifier {
     if (rel == null) return;
     state = UpdateState.downloading;
     progress = 0;
+    downloaded = 0;
+    total = 0;
     error = null;
     notifyListeners();
     try {
@@ -153,14 +159,17 @@ class UpdateService extends ChangeNotifier {
   Future<void> _download(Uri url, File file) async {
     final resp = await _http.send(http.Request('GET', url));
     if (resp.statusCode != 200) throw HttpException('下載失敗（${resp.statusCode}）');
-    final total = resp.contentLength ?? 0;
-    var got = 0;
+    total = resp.contentLength ?? 0;
     final sink = file.openWrite();
+    var lastNotify = DateTime(0);
     await for (final chunk in resp.stream) {
       sink.add(chunk);
-      got += chunk.length;
-      if (total > 0) {
-        progress = got / total;
+      downloaded += chunk.length;
+      if (total > 0) progress = downloaded / total;
+      // 畫面每 0.2 秒更新一次就夠了，不用每個封包都重畫。
+      final now = DateTime.now();
+      if (now.difference(lastNotify).inMilliseconds >= 200) {
+        lastNotify = now;
         notifyListeners();
       }
     }
