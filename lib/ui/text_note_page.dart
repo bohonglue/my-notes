@@ -8,8 +8,10 @@ import 'package:provider/provider.dart';
 import '../data/models.dart';
 import '../state/notes_store.dart';
 import 'attachment_image.dart';
+import 'caret_handle.dart';
 import 'note_actions.dart';
 import 'note_colors.dart';
+import 'text_size.dart';
 
 /// 文字筆記編輯器（Quill 富文字：粗體、底線、刪除線、螢光、清單…）。
 class TextNotePage extends StatefulWidget {
@@ -25,6 +27,8 @@ class _TextNotePageState extends State<TextNotePage> {
   late final QuillController _quill;
   late final TextEditingController _title;
   final _focus = FocusNode();
+  final _scroll = ScrollController();
+  final _editorKey = GlobalKey<EditorState>();
   Timer? _debounce;
 
   Note get note => widget.note;
@@ -64,6 +68,7 @@ class _TextNotePageState extends State<TextNotePage> {
     _quill.dispose();
     _title.dispose();
     _focus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -79,6 +84,11 @@ class _TextNotePageState extends State<TextNotePage> {
         appBar: AppBar(
           backgroundColor: bg,
           actions: [
+            IconButton(
+              tooltip: '文字大小',
+              icon: const Icon(Icons.format_size),
+              onPressed: () => showTextSizeSheet(context),
+            ),
             // 在這則筆記裡搜尋文字（上一個 / 下一個、會標出符合的位置）。
             QuillToolbarSearchButton(
               controller: _quill,
@@ -104,14 +114,22 @@ class _TextNotePageState extends State<TextNotePage> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: QuillEditor.basic(
+                child: DraggableCaretHandle(
                   controller: _quill,
+                  editorKey: _editorKey,
                   focusNode: _focus,
-                  config: const QuillEditorConfig(
-                    embedBuilders: [AttachmentImageEmbedBuilder()],
-                    placeholder: '內容',
-                    expands: true,
-                    padding: EdgeInsets.only(bottom: 16),
+                  scrollController: _scroll,
+                  child: QuillEditor(
+                    controller: _quill,
+                    focusNode: _focus,
+                    scrollController: _scroll,
+                    config: QuillEditorConfig(
+                      editorKey: _editorKey,
+                      embedBuilders: const [AttachmentImageEmbedBuilder()],
+                      placeholder: '內容',
+                      expands: true,
+                      padding: const EdgeInsets.only(bottom: 16),
+                    ),
                   ),
                 ),
               ),

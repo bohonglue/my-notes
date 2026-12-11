@@ -17,6 +17,7 @@ import 'sync/sync_service.dart';
 import 'update/update_service.dart';
 import 'ui/app_lock.dart';
 import 'ui/home_page.dart';
+import 'ui/text_size.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -94,7 +95,7 @@ class _NotesAppState extends State<NotesApp> {
         GlobalCupertinoLocalizations.delegate,
         FlutterQuillLocalizations.delegate,
       ],
-      builder: (context, child) => AppLock(child: child!),
+      builder: (context, child) => AppTextScale(child: AppLock(child: child!)),
       home: const HomePage(),
     );
   }

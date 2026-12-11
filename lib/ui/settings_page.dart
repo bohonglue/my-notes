@@ -7,6 +7,7 @@ import '../state/settings_store.dart';
 import '../sync/sync_service.dart';
 import 'app_lock.dart';
 import 'sync_indicator.dart';
+import 'text_size.dart';
 import 'update_ui.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -31,6 +32,15 @@ class SettingsPage extends StatelessWidget {
               RadioListTile(value: ThemeMode.light, title: Text('淺色')),
               RadioListTile(value: ThemeMode.dark, title: Text('深色')),
             ]),
+          ),
+          const ListTile(
+            leading: Icon(Icons.format_size),
+            title: Text('文字大小'),
+            subtitle: Text('整個 app 的文字都會跟著放大或縮小。編輯筆記時也可以從上方的「Aa」按鈕調整。'),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: TextSizeSlider(),
           ),
           const Divider(),
           const _Header('安全性'),
