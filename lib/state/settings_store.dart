@@ -18,6 +18,11 @@ class SettingsStore extends ChangeNotifier {
   /// App 在背景超過這個時間，回來時要重新解鎖。
   Duration lockAfter = const Duration(minutes: 1);
 
+  /// 文字大小倍率（乘在系統字級上），整個 app 都套用，只影響這台裝置。
+  double textScale = 1.0;
+  static const minTextScale = 0.8;
+  static const maxTextScale = 2.0;
+
   static const lockAfterChoices = [
     Duration.zero,
     Duration(minutes: 1),
@@ -31,6 +36,8 @@ class SettingsStore extends ChangeNotifier {
     lockEnabled = await db.getSetting('lock') == '1';
     final secs = int.tryParse(await db.getSetting('lock_after') ?? '');
     if (secs != null) lockAfter = Duration(seconds: secs);
+    final scale = double.tryParse(await db.getSetting('text_scale') ?? '');
+    if (scale != null) textScale = scale.clamp(minTextScale, maxTextScale);
     notifyListeners();
   }
 
@@ -56,5 +63,12 @@ class SettingsStore extends ChangeNotifier {
     lockAfter = d;
     notifyListeners();
     await db.setSetting('lock_after', '${d.inSeconds}');
+  }
+
+  /// 拖動滑桿時先即時套用，放開後再存檔（[persist]）。
+  void setTextScale(double v, {bool persist = true}) {
+    textScale = double.parse(v.clamp(minTextScale, maxTextScale).toStringAsFixed(2));
+    notifyListeners();
+    if (persist) db.setSetting('text_scale', '$textScale');
   }
 }

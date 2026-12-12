@@ -60,6 +60,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # 新版 Windows runner 的 Git Bash 沒有 unzip，flutter-action 解壓 Flutter SDK 會失敗，先補裝。
+      - name: Install unzip
+        shell: bash
+        run: command -v unzip || choco install unzip --no-progress -y
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

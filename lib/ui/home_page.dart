@@ -256,7 +256,12 @@ class _NoteCard extends StatelessWidget {
                   )
                 else
                   const Spacer(),
-                if (note.pinned) const Icon(Icons.push_pin, size: 16),
+                const SizedBox(width: 8),
+                Text(DateFormat('yyyy/M/d').format(note.updatedAt), style: theme.textTheme.labelSmall),
+                if (note.pinned) ...[
+                  const SizedBox(width: 4),
+                  const Icon(Icons.push_pin, size: 16),
+                ],
               ]),
               if (note.title.isNotEmpty) const SizedBox(height: 4),
               if (note.type == NoteType.checklist)
@@ -275,16 +280,14 @@ class _NoteCard extends StatelessWidget {
                 InkThumbnail(page: InkPage.decode(note.content))
               else if (note.plainText.isNotEmpty)
                 Text(note.plainText, maxLines: 8, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 8),
-              Row(children: [
-                if (folder != null) ...[
+              if (folder != null) ...[
+                const SizedBox(height: 8),
+                Row(children: [
                   const Icon(Icons.folder_outlined, size: 14),
                   const SizedBox(width: 2),
                   Flexible(child: Text(folder.name, style: theme.textTheme.labelSmall, overflow: TextOverflow.ellipsis)),
-                  const SizedBox(width: 8),
-                ],
-                Text(DateFormat('yyyy/M/d').format(note.updatedAt), style: theme.textTheme.labelSmall),
-              ]),
+                ]),
+              ],
             ],
           ),
         ),
